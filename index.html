@@ -324,9 +324,6 @@
               <h2 class="text-base font-bold text-slate-900 dark:text-white">Student Information</h2>
               <p class="text-xs text-slate-500 dark:text-slate-400">Appears under "Submitted by" on your cover page</p>
             </div>
-            <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800">
-              BECM Only
-            </span>
           </div>
 
           <!-- Fixed Department Banner -->
@@ -365,6 +362,22 @@
               <input id="student-group" type="text" placeholder="e.g. 1 or A1" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
               <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Leave empty if not applicable</p>
             </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="student-session" class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Session
+                </label>
+                <div class="flex items-center gap-2">
+                  <span class="text-[11px] font-medium text-teal-600 dark:text-teal-400">Auto-filled from roll</span>
+                  <label class="toggle-switch" title="Show or hide student session">
+                    <input id="student-show-session" type="checkbox" checked />
+                    <span class="toggle-slider"></span>
+                  </label>
+                </div>
+              </div>
+              <input id="student-session" type="text" placeholder="e.g. 2021-22" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 disabled:opacity-50 transition" />
+            </div>
           </div>
 
           <div class="pt-2 flex justify-end">
@@ -382,9 +395,6 @@
               <h2 class="text-base font-bold text-slate-900 dark:text-white">Subject &amp; Report Details</h2>
               <p class="text-xs text-slate-500 dark:text-slate-400">Select Year &amp; Semester to load BECM courses</p>
             </div>
-            <span id="course-count-badge" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-teal-50 text-teal-700 dark:bg-teal-950/70 dark:text-teal-300 border border-teal-100 dark:border-teal-800">
-              8 courses
-            </span>
           </div>
 
           <!-- Year & Semester Dropdowns -->
@@ -539,9 +549,6 @@
               <h2 class="text-base font-bold text-slate-900 dark:text-white">Teacher Information</h2>
               <p class="text-xs text-slate-500 dark:text-slate-400">Select from BECM faculty or enter manually</p>
             </div>
-            <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800">
-              14 BECM Faculty
-            </span>
           </div>
 
           <!-- Primary Teacher Block -->
@@ -684,11 +691,6 @@
             <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 cursor-pointer">
               <span class="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200">Show student series</span>
               <span class="toggle-switch"><input id="set-series" type="checkbox" /><span class="toggle-slider"></span></span>
-            </label>
-
-            <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 cursor-pointer">
-              <span class="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200">Show student session</span>
-              <span class="toggle-switch"><input id="set-session" type="checkbox" /><span class="toggle-slider"></span></span>
             </label>
 
             <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 cursor-pointer">
@@ -1094,7 +1096,8 @@
           student: {
             id: '2112001',
             name: 'Student Name',
-            group: ''
+            group: '',
+            session: '2021-22'
           },
           subject: {
             year: 'Third',
@@ -1134,7 +1137,7 @@
             watermark: false,
             useCourseCode: false,
             showSeries: false,
-            showSession: false,
+            showSession: true,
             courseBelowTitle: false,
             datesBelowTitle: false
           }
@@ -1147,10 +1150,14 @@
           const raw = localStorage.getItem(STORAGE_KEY);
           if (!raw) return defaults;
           const parsed = JSON.parse(raw);
+          const mergedStudent = { ...defaults.student, ...(parsed.student || {}) };
+          if (!parsed.student || typeof parsed.student.session !== 'string') {
+            mergedStudent.session = deriveSeriesSession(mergedStudent.id).session;
+          }
           return {
             ...defaults,
             ...parsed,
-            student: { ...defaults.student, ...(parsed.student || {}) },
+            student: mergedStudent,
             subject: { ...defaults.subject, ...(parsed.subject || {}) },
             teacher1: { ...defaults.teacher1, ...(parsed.teacher1 || {}) },
             teacher2: { ...defaults.teacher2, ...(parsed.teacher2 || {}) },
@@ -1306,14 +1313,9 @@
       function populateCoursesForYearSemester(preserveTitle, forceSyncCourseNo) {
         const year = state.subject.year;
         const sem = state.subject.semester;
-        const use25Plus = year === 'First' && isSeries25Plus(state.student.id);
         const list = getCoursesFor(year, sem, state.student.id);
         const selectEl = $('subject-course-title');
         selectEl.innerHTML = '';
-
-        $('course-count-badge').textContent = use25Plus
-          ? `${list.length} courses · 25+ Series`
-          : `${list.length} courses`;
 
         // Check if grouped (4th Year Even has Mandatory / Optional Theory / Optional Sessional)
         const hasGroups = list.some(c => c.group);
@@ -1393,6 +1395,8 @@
         $('student-id').value = state.student.id;
         $('student-name').value = state.student.name;
         $('student-group').value = state.student.group;
+        $('student-show-session').checked = state.settings.showSession;
+        $('student-session').value = state.student.session;
 
         // Subject
         $('subject-year').value = state.subject.year;
@@ -1431,7 +1435,6 @@
         $('set-watermark').checked = state.settings.watermark;
         $('set-course-code').checked = state.settings.useCourseCode;
         $('set-series').checked = state.settings.showSeries;
-        $('set-session').checked = state.settings.showSession;
         $('set-course-below').checked = state.settings.courseBelowTitle;
         $('set-dates-below').checked = state.settings.datesBelowTitle;
 
@@ -1444,6 +1447,7 @@
         $('student-series-hint').textContent = ss.series
           ? `Detected Series: ${ss.series} · Session: ${ss.session}${parseInt(ss.series, 10) >= 25 ? ' · 25+ 1st Year Syllabus' : ''}`
           : 'Enter numeric RUET ID to auto-detect Series & Session';
+        $('student-session').disabled = !state.settings.showSession;
 
         // Subject type-dependent controls
         const labels = getDocLabels(state.subject.type);
@@ -1540,7 +1544,12 @@
         if (s.student.id.trim()) studentLines.push(`<div>Roll: ${escapeHtml(s.student.id.trim())}</div>`);
         const ss = deriveSeriesSession(s.student.id);
         if (s.settings.showSeries && ss.series) studentLines.push(`<div>Series: ${escapeHtml(ss.series)}</div>`);
-        if (s.settings.showSession && ss.session) studentLines.push(`<div>Session: ${escapeHtml(ss.session)}</div>`);
+        if (s.subject.year && s.subject.semester) {
+          studentLines.push(`<div>${escapeHtml(`${s.subject.year} Year ${s.subject.semester} Semester`)}</div>`);
+        }
+        if (s.settings.showSession && (s.student.session || '').trim()) {
+          studentLines.push(`<div>Session: ${escapeHtml(s.student.session.trim())}</div>`);
+        }
         $('cv-student-lines').innerHTML = studentLines.join('');
 
         // Submitted to (Teacher 1 + optional Teacher 2)
@@ -1810,7 +1819,12 @@
           if (s.student.id.trim()) studentLines.push(`Roll: ${s.student.id.trim()}`);
           const ss = deriveSeriesSession(s.student.id);
           if (s.settings.showSeries && ss.series) studentLines.push(`Series: ${ss.series}`);
-          if (s.settings.showSession && ss.session) studentLines.push(`Session: ${ss.session}`);
+          if (s.subject.year && s.subject.semester) {
+            studentLines.push(`${s.subject.year} Year ${s.subject.semester} Semester`);
+          }
+          if (s.settings.showSession && (s.student.session || '').trim()) {
+            studentLines.push(`Session: ${s.student.session.trim()}`);
+          }
 
           const teacherLines = [];
           const t1 = getResolvedTeacher(s.teacher1);
@@ -1964,6 +1978,8 @@
         $('student-id').addEventListener('input', e => {
           const prev25 = isSeries25Plus(state.student.id);
           state.student.id = e.target.value;
+          state.student.session = deriveSeriesSession(state.student.id).session;
+          $('student-session').value = state.student.session;
           const now25 = isSeries25Plus(state.student.id);
           if (prev25 !== now25 && state.subject.year === 'First') {
             populateCoursesForYearSemester(true, true);
@@ -1972,6 +1988,8 @@
         });
         $('student-name').addEventListener('input', e => { state.student.name = e.target.value; renderCoverPage(); });
         $('student-group').addEventListener('input', e => { state.student.group = e.target.value; renderCoverPage(); });
+        $('student-show-session').addEventListener('change', e => { state.settings.showSession = e.target.checked; renderCoverPage(); });
+        $('student-session').addEventListener('input', e => { state.student.session = e.target.value; renderCoverPage(); });
 
         // Subject inputs — Year & Semester cascade -> Course Title -> Course No.
         $('subject-year').addEventListener('change', e => {
@@ -2029,7 +2047,6 @@
         $('set-watermark').addEventListener('change', e => { state.settings.watermark = e.target.checked; renderCoverPage(); });
         $('set-course-code').addEventListener('change', e => { state.settings.useCourseCode = e.target.checked; renderCoverPage(); });
         $('set-series').addEventListener('change', e => { state.settings.showSeries = e.target.checked; renderCoverPage(); });
-        $('set-session').addEventListener('change', e => { state.settings.showSession = e.target.checked; renderCoverPage(); });
         $('set-course-below').addEventListener('change', e => { state.settings.courseBelowTitle = e.target.checked; renderCoverPage(); });
         $('set-dates-below').addEventListener('change', e => { state.settings.datesBelowTitle = e.target.checked; renderCoverPage(); });
 
@@ -2053,10 +2070,14 @@
             try {
               const parsed = JSON.parse(reader.result);
               const defaults = getDefaultState();
+              const mergedStudent = { ...defaults.student, ...(parsed.student || {}) };
+              if (!parsed.student || typeof parsed.student.session !== 'string') {
+                mergedStudent.session = deriveSeriesSession(mergedStudent.id).session;
+              }
               state = {
                 ...defaults,
                 ...parsed,
-                student: { ...defaults.student, ...(parsed.student || {}) },
+                student: mergedStudent,
                 subject: { ...defaults.subject, ...(parsed.subject || {}) },
                 teacher1: { ...defaults.teacher1, ...(parsed.teacher1 || {}) },
                 teacher2: { ...defaults.teacher2, ...(parsed.teacher2 || {}) },
